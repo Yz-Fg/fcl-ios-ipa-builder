@@ -59,8 +59,18 @@ jobs:
         run: |
           set -e
           APP=unpacked/Payload/AngelAuraAmethyst.app
-          ldid -S"$APP"
-          echo "Code signature refreshed"
+          ENT=/tmp/original-entitlements.xml
+          ldid -e "$APP/AngelAuraAmethyst" > "$ENT"
+          echo "Original entitlements preserved:"
+          grep -E 'get-task-allow|increased-memory-limit' "$ENT" || true
+          count=0
+          while IFS= read -r -d '' f; do
+            ldid -S "$f"
+            count=$((count + 1))
+          done < <(find "$APP" -type f -print0)
+          echo "Re-signed $count files"
+          ldid -S"$ENT" "$APP/AngelAuraAmethyst"
+          echo "Main executable re-signed with original entitlements"
 
       - name: Repack IPA
         run: |
