@@ -1,0 +1,27 @@
+name: Fetch upstream Amethyst iOS IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  fetch:
+    name: Download latest upstream nightly IPA
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download IPA artifact from Amethyst-iOS Actions
+        uses: dawidd6/action-download-artifact@v28
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          workflow: development.yml
+          workflow_conclusion: success
+          repo: AngelAuraMC/Amethyst-iOS
+          name: org.angelauramc.amethyst-ios.ipa
+          path: downloaded
+
+      - name: Re-upload as our artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: amethyst-ios-official-ipa
+          path: downloaded
+          if-no-files-found: error
+          retention-days: 30
