@@ -10,7 +10,7 @@ on:
 jobs:
   build:
     name: Compile IPA on macOS
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 90
     steps:
       - name: Checkout Amethyst-iOS (with submodules)
