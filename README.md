@@ -8,14 +8,18 @@
 - FCL 的架构是「HMCL 核心（版本解析/依赖下载/账号认证/模组管理） + Pojav/Amethyst 后端（JVM 启动 + 图形/输入桥接）」，UI 是 Android 原生（Java/Kotlin），**没有官方 iOS 版**。
 - 后端项目 **Amethyst-iOS**（原 PojavLauncher iOS 的续作）同样是 GPL-3.0 开源：<https://github.com/AngelAuraMC/Amethyst-iOS>。它就是 FCL 后端在 iOS 上的对应实现，因此本仓库直接构建它，而不是重写一套 FCL UI。
 
-## 两条流水线
+## 三条流水线
 
 1. `Build Amethyst iOS IPA from source`（`build-ipa.yml`）
-   在 GitHub 官方 `macos-14` runner 上完整编译：拉取源码与子模块 → 安装 cmake/ldid → JDK 8 编译 Java 层 → 下载 iOS 版 JRE 8/17/21/25 → 生成 payload → `ldid` 伪签名 → 打包 `.ipa` 与 `.tipa`（TrollStore 自动 JIT 版）。
+   在 GitHub 官方 macOS runner 上完整编译：拉取源码与子模块 → 安装 cmake/ldid → JDK 8 编译 Java 层 → 下载 iOS 版 JRE 8/17/21/25 → 生成 payload → `ldid` 伪签名 → 打包 `.ipa` 与 `.tipa`（TrollStore 自动 JIT 版）。
 2. `Fetch upstream Amethyst iOS IPA`（`fetch-upstream-ipa.yml`）
-   如果源码编译受上游依赖影响失败，这条流水线直接从 Amethyst-iOS 官方 Actions 拉最新 nightly IPA 并转存到本仓库，作为兜底。
+   从 Amethyst-iOS 官方 Actions 拉最新 nightly IPA 并转存到本仓库，作为兜底。
+3. `Inject JDK 25 into Amethyst iOS IPA`（`add-jdk25.yml`）
+   基于兜底 IPA，把 iOS 版 OpenJDK 25（`assets.angelauramc.dev/openjdk/ios-arm64/jre25-ios-aarch64.zip`）解压进 `java_runtimes/java-25-openjdk/`，补上 `libawt_xawt.dylib`，用 `ldid` 重新签名，产出带 Java 25 的 IPA。
 
-运行方式：进入 Actions 页 → 选择流水线 → **Run workflow** → 结束后在本次运行的 Artifacts 里下载 zip，解压得到 IPA。
+> 为什么单独加 JDK 25：Minecraft Java 版从 **26.1**（2026 年 3 月发布，新版本号格式）起要求 Java 25，之前的 1.20.5–1.21.11 用 Java 21，1.18–1.20.4 用 Java 17，1.16.5 及以下用 Java 8。上游那份 2026-10 的 nightly IPA 只带了 8/17/21，缺少 25，所以新增注入流水线。
+
+运行方式：进入 Actions 页 → 选择流水线 → **Run workflow** → 结束后在本次运行的 Artifacts 里下载 zip，解压得到 IPA。推荐顺序：先跑 `Fetch upstream Amethyst iOS IPA`，成功后跑 `Inject JDK 25 into Amethyst iOS IPA` 得到最终产物 `Amethyst-iOS-JDK25.ipa`。
 
 ## 关于 JIT（必读）
 
