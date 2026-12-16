@@ -1,0 +1,79 @@
+name: Inject JDK 25 into Amethyst iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/add-jdk25.yml'
+
+jobs:
+  inject:
+    name: Add Java 25 runtime and re-sign
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Install build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake libplist-dev libssl-dev libcrypto++-dev xz-utils zip unzip curl
+
+      - name: Build ldid
+        run: |
+          git clone --depth 1 https://github.com/ProcursusTeam/ldid.git /tmp/ldid
+          make -C /tmp/ldid -j$(nproc)
+          sudo install -m 755 /tmp/ldid/ldid /usr/local/bin/ldid
+          ldid -v 2>&1 | head -3 || true
+
+      - name: Download base IPA
+        uses: dawidd6/action-download-artifact@v28
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          workflow: fetch-upstream-ipa.yml
+          workflow_conclusion: success
+          repo: Yz-Fg/fcl-ios-ipa-builder
+          name: amethyst-ios-official-ipa
+          path: base
+
+      - name: Download JDK 25 iOS runtime
+        run: |
+          curl -fsSL -o jre25.zip https://assets.angelauramc.dev/openjdk/ios-arm64/jre25-ios-aarch64.zip
+          unzip -oq jre25.zip
+          ls -lh jre25*.tar.xz
+
+      - name: Extract IPA and inject Java 25
+        run: |
+          set -e
+          mkdir -p unpacked
+          unzip -oq base/*.ipa -d unpacked
+          APP=unpacked/Payload/AngelAuraAmethyst.app
+          DEST="$APP/java_runtimes/java-25-openjdk"
+          mkdir -p "$DEST"
+          tar -xJf jre25*.tar.xz -C "$DEST"
+          cp "$APP/java_runtimes/java-21-openjdk/lib/libawt_xawt.dylib" "$DEST/lib/" 2>/dev/null || true
+          echo "Injected runtime:"
+          ls "$DEST"
+          grep -E 'JAVA_VERSION=|OS_ARCH=' "$DEST/release" | head -5
+
+      - name: Re-sign bundle with ldid
+        run: |
+          set -e
+          APP=unpacked/Payload/AngelAuraAmethyst.app
+          ldid -S"$APP"
+          echo "Code signature refreshed"
+
+      - name: Repack IPA
+        run: |
+          set -e
+          cd unpacked
+          zip --symlinks -qr ../Amethyst-iOS-JDK25.ipa Payload
+          cd ..
+          ls -lh Amethyst-iOS-JDK25.ipa
+
+      - name: Upload enhanced IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: amethyst-ios-jdk25
+          path: Amethyst-iOS-JDK25.ipa
+          if-no-files-found: error
+          retention-days: 30
