@@ -1,0 +1,53 @@
+name: Build Amethyst iOS IPA from source
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-ipa.yml'
+
+jobs:
+  build:
+    name: Compile IPA on macOS
+    runs-on: macos-14
+    timeout-minutes: 90
+    steps:
+      - name: Checkout Amethyst-iOS (with submodules)
+        uses: actions/checkout@v4
+        with:
+          repository: AngelAuraMC/Amethyst-iOS
+          ref: main
+          submodules: recursive
+          fetch-depth: 0
+          path: src
+
+      - name: Install build tools
+        run: |
+          brew install cmake ldid wget zip
+
+      - name: Set up JDK 8
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+
+      - name: Build IPA / TIPA
+        working-directory: src
+        env:
+          BOOTJDK: ${{ env.JAVA_HOME }}/bin
+        run: |
+          export PATH="/opt/homebrew/bin:$PATH"
+          make -j$(sysctl -n hw.ncpu) dsym package PLATFORM=2
+          make -j$(sysctl -n hw.ncpu) dsym package PLATFORM=2 TROLLSTORE_JIT_ENT=1
+
+      - name: Upload IPA artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: amethyst-ios-built
+          path: |
+            src/artifacts/*.ipa
+            src/artifacts/*.tipa
+            src/artifacts/java_runtimes.zip
+          if-no-files-found: error
+          retention-days: 30
